@@ -1,6 +1,10 @@
 <?php
 header('Content-Type: text/html; charset=utf-8');
+session_start();
 require_once __DIR__ . '/config/db.php';
+
+$logged = isset($_SESSION['user_id']);
+$role   = $_SESSION['user_type'] ?? null;
 
 $from = trim($_GET['from'] ?? '');
 $to   = trim($_GET['to'] ?? '');
@@ -33,12 +37,22 @@ $result = $stmt->get_result();
 <body>
 <header id="nav"><nav>
   <a class="brand" href="index.php">Covoiturage</a>
-  <a href="login.php">Log in</a>
-  <a href="register.php">Register</a>
+  <?php if ($logged): ?>
+    <?php if ($role === 'conducteur'): ?>
+      <a href="driver.php">Mes trajets</a>
+    <?php endif; ?>
+    <a href="account.php?tab=logout" id="logout">Log out</a>
+  <?php else: ?>
+    <a href="account.php?tab=login">Log in</a>
+    <a href="account.php?tab=register">Register</a>
+  <?php endif; ?>
 </nav></header>
 <main>
   <div class="page-head">
-    <div><h1>Available rides</h1><p class="mut">Filter by route or date, then reserve a seat.</p></div>
+    <div>
+      <h1>Available rides</h1>
+      <p class="mut">Filter by route or date, then reserve a seat.</p>
+    </div>
   </div>
 
   <form method="get" class="card grid" role="search">
