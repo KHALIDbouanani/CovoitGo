@@ -40,6 +40,8 @@ $result = $stmt->get_result();
   <?php if ($logged): ?>
     <?php if ($role === 'conducteur'): ?>
       <a href="driver.php">Mes trajets</a>
+    <?php else: ?>
+      <a href="passenger.php">Mes réservations</a>
     <?php endif; ?>
     <a href="account.php?tab=logout" id="logout">Log out</a>
   <?php else: ?>
@@ -79,6 +81,19 @@ $result = $stmt->get_result();
           <span class="badge <?= htmlspecialchars($t['status']) ?>"><?= htmlspecialchars($t['status']) ?></span></div>
         <details><summary>Ride details</summary>
           <p>Driver: <?= htmlspecialchars($t['driver_name']) ?></p></details>
+
+        <?php if ($left > 0): ?>
+          <?php if (!$logged): ?>
+            <p class="mut"><a href="account.php?tab=login">Log in</a> to reserve.</p>
+          <?php elseif ($role === 'passager'): ?>
+            <form class="reserve" method="post" action="passenger.php">
+              <input type="hidden" name="action" value="reserve">
+              <input type="hidden" name="id_trip" value="<?= $t['id_trip'] ?>">
+              <label>Seats <input name="seats" type="number" min="1" max="<?= $left ?>" value="1" required></label>
+              <button>Reserve</button>
+            </form>
+          <?php endif; ?>
+        <?php endif; ?>
       </article>
     <?php endwhile; endif; ?>
   </div>

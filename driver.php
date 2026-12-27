@@ -3,13 +3,12 @@ header('Content-Type: text/html; charset=utf-8');
 session_start();
 require_once __DIR__ . '/config/db.php';
 
-// Page privée : bloquer si non connecté ou pas conducteur
 if (!isset($_SESSION['user_id'])) {
     header('Location: account.php?tab=login');
     exit;
 }
 if ($_SESSION['user_type'] !== 'conducteur') {
-    header('Location: index.php');
+    header('Location: passenger.php');
     exit;
 }
 
@@ -17,7 +16,6 @@ $uid    = $_SESSION['user_id'];
 $error  = '';
 $action = $_POST['action'] ?? '';
 
-// --- Créer / Modifier / Supprimer un trajet ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'create' || $action === 'update') {
@@ -40,7 +38,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute();
             } else {
                 $id_trip = (int)($_POST['id_trip'] ?? 0);
-                // WHERE id_conducteur = ? protège les trajets des autres conducteurs
                 $stmt = $conn->prepare(
                   "UPDATE trips
                    SET depart_city = ?, arrival_city = ?, hour_trip = ?, date_trip = ?, price = ?, dispo_seats = ?
@@ -62,9 +59,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: driver.php');
         exit;
     }
+
+    if ($action === 'accept' || $action === 'deny') {
+        $id_res     = (int)($_POST['id_reservation'] ?? 0);
+        $new_status = ($action === 'accept') ? 'confirmee' : 'annulee';
+
+        $stmt = $conn->prepare(
+          "UPDATE reservations r
+           JOIN trips t ON t.id_trip = r.id_trip
+           SET r.status = ?
+           WHERE r.id_reservation = ? AND t.id_conducteur = ?"
+        );
+        $stmt->bind_param('sii', $new_status, $id_res, $uid);
+        $stmt->execute();
+        header('Location: driver.php');
+        exit;
+    }
 }
 
-// --- Mode édition ? ---
 $editing = null;
 if (!empty($_GET['edit'])) {
     $edit_id = (int)$_GET['edit'];
@@ -74,11 +86,35 @@ if (!empty($_GET['edit'])) {
     $editing = $stmt->get_result()->fetch_assoc();
 }
 
-// --- Liste de mes trajets ---
 $stmt = $conn->prepare('SELECT * FROM trips WHERE id_conducteur = ? ORDER BY date_trip DESC');
 $stmt->bind_param('i', $uid);
 $stmt->execute();
 $rides = $stmt->get_result();
+
+$stmt = $conn->prepare(
+  "SELECT r.*, u.name AS passenger_name, t.depart_city, t.arrival_city, t.date_trip
+   FROM reservations r
+   JOIN trips t ON t.id_trip = r.id_trip
+   JOIN users u ON u.id_user = r.id_passager
+   WHERE t.id_conducteur = ?
+   ORDER BY r.date_reservation DESC"
+);
+$stmt->bind_param('i', $uid);
+$stmt->execute();
+$received = $stmt->get_result();
+
+$stmt = $conn->prepare(
+  "SELECT rv.*, u.name AS passenger_name, t.depart_city, t.arrival_city
+   FROM reviews rv
+   JOIN reservations r ON r.id_reservation = rv.id_reservation
+   JOIN trips t ON t.id_trip = r.id_trip
+   JOIN users u ON u.id_user = r.id_passager
+   WHERE t.id_conducteur = ?
+   ORDER BY rv.date_review DESC"
+);
+$stmt->bind_param('i', $uid);
+$stmt->execute();
+$reviews = $stmt->get_result();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -137,7 +173,6 @@ $rides = $stmt->get_result();
           <?= (int)$r['dispo_seats'] ?> places
           <span class="badge <?= htmlspecialchars($r['status']) ?>"><?= htmlspecialchars($r['status']) ?></span>
         </div>
-
         <div>
           <a class="btn alt" href="driver.php?edit=<?= $r['id_trip'] ?>">Modifier</a>
           <form method="post" action="driver.php" style="display:inline">
@@ -146,6 +181,41 @@ $rides = $stmt->get_result();
             <button class="danger">Supprimer</button>
           </form>
         </div>
+      </article>
+    <?php endwhile; endif; ?>
+  </div>
+
+  <h2>Réservations reçues</h2>
+  <div class="grid">
+    <?php if ($received->num_rows === 0): ?>
+      <p>Aucune réservation reçue.</p>
+    <?php else: while ($v = $received->fetch_assoc()): ?>
+      <article class="card">
+        <strong><?= htmlspecialchars($v['passenger_name']) ?></strong>
+        — <?= htmlspecialchars($v['depart_city']) ?> → <?= htmlspecialchars($v['arrival_city']) ?> (<?= htmlspecialchars($v['date_trip']) ?>)
+        <p><?= (int)$v['nb_places'] ?> place(s)
+          <span class="badge <?= htmlspecialchars($v['status']) ?>"><?= htmlspecialchars($v['status']) ?></span></p>
+
+        <?php if ($v['status'] === 'en_attente'): ?>
+          <form method="post" action="driver.php" style="display:inline">
+            <input type="hidden" name="id_reservation" value="<?= $v['id_reservation'] ?>">
+            <button name="action" value="accept">Accepter</button>
+            <button name="action" value="deny" class="danger">Refuser</button>
+          </form>
+        <?php endif; ?>
+      </article>
+    <?php endwhile; endif; ?>
+  </div>
+
+  <h2>Avis reçus</h2>
+  <div class="grid">
+    <?php if ($reviews->num_rows === 0): ?>
+      <p>Aucun avis pour le moment.</p>
+    <?php else: while ($a = $reviews->fetch_assoc()): ?>
+      <article class="card">
+        <strong>Note : <?= (int)$a['note'] ?>/5</strong>
+        <p><?= htmlspecialchars($a['avis']) ?></p>
+        <p class="mut">Par <?= htmlspecialchars($a['passenger_name']) ?> — <?= htmlspecialchars($a['depart_city']) ?> → <?= htmlspecialchars($a['arrival_city']) ?></p>
       </article>
     <?php endwhile; endif; ?>
   </div>

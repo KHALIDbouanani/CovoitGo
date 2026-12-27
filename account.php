@@ -5,26 +5,22 @@ require_once __DIR__ . '/config/db.php';
 
 $tab = $_GET['tab'] ?? 'login';
 
-// --- Déconnexion ---
 if ($tab === 'logout') {
     session_destroy();
     header('Location: index.php');
     exit;
 }
 
-// Si déjà connecté, on renvoie vers l'accueil ou l'espace conducteur
 if (isset($_SESSION['user_id'])) {
-    header('Location: ' . ($_SESSION['user_type'] === 'conducteur' ? 'driver.php' : 'index.php'));
+    header('Location: ' . ($_SESSION['user_type'] === 'conducteur' ? 'driver.php' : 'passenger.php'));
     exit;
 }
 
 $error = '';
 
-// --- Traitement des formulaires ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
-    // INSCRIPTION
     if ($action === 'register') {
         $name  = trim($_POST['name'] ?? '');
         $email = strtolower(trim($_POST['email'] ?? ''));
@@ -36,7 +32,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (strlen($pass) < 6) {
             $error = 'Le mot de passe doit contenir au moins 6 caractères.';
         } else {
-            // Vérifier si l'email existe déjà
             $chk = $conn->prepare('SELECT id_user FROM users WHERE email = ?');
             $chk->bind_param('s', $email);
             $chk->execute();
@@ -52,13 +47,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['user_name'] = $name;
                 $_SESSION['user_type'] = $type;
 
-                header('Location: ' . ($type === 'conducteur' ? 'driver.php' : 'index.php'));
+                header('Location: ' . ($type === 'conducteur' ? 'driver.php' : 'passenger.php'));
                 exit;
             }
         }
     }
 
-    // CONNEXION
     if ($action === 'login') {
         $email = strtolower(trim($_POST['email'] ?? ''));
         $pass  = $_POST['password'] ?? '';
@@ -71,13 +65,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute();
             $u = $stmt->get_result()->fetch_assoc();
 
-            // password_verify pour les nouveaux comptes + comparaison directe pour les comptes de base.sql
             if ($u && (password_verify($pass, $u['password']) || $u['password'] === $pass)) {
                 $_SESSION['user_id']   = $u['id_user'];
                 $_SESSION['user_name'] = $u['name'];
                 $_SESSION['user_type'] = $u['type'];
 
-                header('Location: ' . ($u['type'] === 'conducteur' ? 'driver.php' : 'index.php'));
+                header('Location: ' . ($u['type'] === 'conducteur' ? 'driver.php' : 'passenger.php'));
                 exit;
             } else {
                 $error = 'Email ou mot de passe incorrect.';
